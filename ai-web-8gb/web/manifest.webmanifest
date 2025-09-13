@@ -1,0 +1,15 @@
+{
+  "name": "AI-Web-8GB",
+  "short_name": "AI-Web",
+  "description": "Chat AI locale: veloce, precisa, sempre attiva.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "lang": "it-IT",
+  "icons": [
+    { "src": "/assets/logo.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/logo.png", "sizes": "512x512",  "type": "image/png", "purpose": "any" }
+  ]
+}

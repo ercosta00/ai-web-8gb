@@ -1,0 +1,299 @@
+﻿<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>GENESIS Engine - Briefing Room</title>
+  <style>
+    :root {
+      --bg:#f6f8fa; --surface:#fff; --border:#d0d7de;
+      --ink:#1f2328; --muted:#57606a;
+      --blue:#0969da; --blue2:#0366d6; --green:#1a7f37;
+      --red:#d73a49; --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; padding:2rem; background:var(--bg); color:var(--ink); font-family:var(--font); }
+    .container{ max-width: 920px; margin: 0 auto; }
+    .card{ background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1.25rem; margin-bottom:1rem; }
+    .header{ font-size:1.35rem; font-weight:800; margin:0 0 1rem 0; }
+    .header-row { display: flex; justify-content: space-between; align-items: center; }
+    label{ font-weight:600; display:block; margin:.25rem 0; }
+    textarea, select{ width:100%; padding:.7rem .9rem; border:1px solid var(--border); border-radius:10px; font:inherit; }
+    .row{ display:grid; grid-template-columns: 1fr 1fr; gap:1rem; }
+    .btn{ cursor:pointer; border:0; border-radius:10px; padding:.9rem 1rem; font-weight:800; color:#fff; background:var(--blue); }
+    .btn:hover{ background:var(--blue2); }
+    .btn.green{ background:var(--green); }
+    .btn.small{ padding: .5rem .8rem; font-size: .8rem; }
+    .hidden{ display:none; }
+    .status{ padding:.8rem 1rem; border:1px solid var(--border); border-radius:10px; background:#f0f3f6; color:var(--muted); margin-bottom:1rem; }
+    .phase { background:#f6f8fa; border:1px solid var(--border); border-radius:10px; padding:1rem; margin:.6rem 0; cursor:grab; }
+    .phase:grabbing { cursor:grabbing; }
+    .phase-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:.5rem; }
+    .phase-header strong { color:var(--blue); }
+    .phase-actions button { background:none; border:none; cursor:pointer; color:var(--muted); padding:0.25rem; }
+    .phase-actions button:hover { color:var(--red); }
+    .phase textarea { width:100%; border-radius:8px; padding:.5rem; margin-top:.5rem; }
+    .report-frame{ border:1px solid var(--border); background:#fff; border-radius:10px; padding:0; line-height:1.6; height: 500px; width: 100%; }
+    .health{ color:var(--muted); font-size:.9rem; margin-left:.6rem; }
+    #add-phase-bar { margin-top:1rem; display:flex; gap:.5rem; }
+    #add-phase-bar select { flex-grow:1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="request-card" class="card">
+      <div class="header">GENESIS Engine – Briefing Room</div>
+      <div class="row">
+        <div>
+          <label for="mode">Tipo progetto</label>
+          <select id="mode">
+            <option value="bi">Business Intelligence</option>
+            <option value="crime">Dossier Investigativo</option>
+            <option value="tech">Analisi Tecnologica / AI</option>
+            <option value="generic" selected>Ricerca Generale</option>
+          </select>
+        </div>
+        <div>
+          <label for="scope">Ampiezza</label>
+          <select id="scope">
+            <option value="auto" selected>Auto</option>
+            <option value="narrow">Mirata</option>
+            <option value="wide">Ampia</option>
+          </select>
+        </div>
+      </div>
+      <label for="request-input" style="margin-top:.5rem">Richiesta / Descrizione</label>
+      <textarea id="request-input" rows="3" placeholder="Es: Analisi mercato vendite Tesla in Italia; KPI e competitor..."></textarea>
+      <div style="margin-top:1rem">
+        <button id="blueprint-btn" class="btn">Progetta Piano d'Azione</button>
+        <span id="health" class="health"></span>
+      </div>
+    </div>
+
+    <div id="blueprint-card" class="card hidden">
+      <div class="header">Piano d'Azione Proposto</div>
+      <div id="blueprint-display"></div>
+      <div id="add-phase-bar">
+        <select id="add-phase-tool">
+          <option value="INVESTIGATE">INVESTIGATE</option>
+          <option value="ANALYZE_DATA">ANALYZE_DATA</option>
+          <option value="SYNTHESIZE">SYNTHESIZE</option>
+        </select>
+        <button id="add-phase-btn" class="btn">+</button>
+      </div>
+      <div style="margin-top:.8rem">
+        <button id="execute-btn" class="btn green">Approva ed Esegui Piano</button>
+      </div>
+    </div>
+
+    <div id="report-card" class="card hidden">
+      <div class="header-row">
+          <div class="header">Report di Intelligence Finale</div>
+          <button id="download-btn" class="btn small hidden">Download Report (.html)</button>
+      </div>
+      <div id="status-bar" class="status"></div>
+      <iframe id="report-frame" class="report-frame"></iframe>
+    </div>
+  </div>
+
+  <script>
+    var BACKEND_URL = "http://127.0.0.1:8000";
+    
+    var modeSel = document.getElementById("mode");
+    var scopeSel = document.getElementById("scope"); // Definita correttamente
+    var reqInput = document.getElementById("request-input");
+    var blueprintBtn = document.getElementById("blueprint-btn");
+    var executeBtn = document.getElementById("execute-btn");
+    var requestCard = document.getElementById("request-card");
+    var blueprintCard = document.getElementById("blueprint-card");
+    var reportCard = document.getElementById("report-card");
+    var blueprintDisplay = document.getElementById("blueprint-display");
+    var statusBar = document.getElementById("status-bar");
+    var reportFrame = document.getElementById("report-frame");
+    var healthEl = document.getElementById("health");
+    var downloadBtn = document.getElementById("download-btn");
+    var addPhaseToolSel = document.getElementById("add-phase-tool");
+    var addPhaseBtn = document.getElementById("add-phase-btn");
+    
+    var currentRequest = "";
+    var currentReportHTML = "";
+
+    function setLoading(btn, text) { if (btn) { btn.disabled = true; btn.textContent = text; } }
+    function unsetLoading(btn, text) { if (btn) { btn.disabled = false; btn.textContent = text; } }
+    function status(msg) { if (statusBar) { statusBar.textContent = msg; } }
+
+    (function () {
+      try {
+        fetch(`${BACKEND_URL}/health`, { cache: "no-store" })
+          .then(r => healthEl.textContent = r.ok ? "Backend: OK" : `Backend: ${r.status}`)
+          .catch(() => healthEl.textContent = "Backend: NON raggiungibile");
+      } catch (e) { healthEl.textContent = "Backend: errore JS"; }
+    })();
+    
+    function renderBlueprint(blueprint) {
+      blueprintDisplay.innerHTML = "";
+      blueprint.forEach((p, index) => {
+        const d = document.createElement("div");
+        d.className = "phase";
+        d.draggable = true;
+        d.dataset.index = index;
+        d.innerHTML = `
+          <div class="phase-header">
+            <strong>Fase ${index + 1}: ${p.tool}</strong>
+            <div class="phase-actions">
+              <button class="delete-phase-btn" data-index="${index}">&#10006;</button>
+            </div>
+          </div>
+          <textarea class="phase-directive" rows="2" data-index="${index}">${p.directive}</textarea>
+        `;
+        blueprintDisplay.appendChild(d);
+      });
+    }
+
+    function getBlueprintFromDOM() {
+      const phases = [];
+      const phaseElements = blueprintDisplay.querySelectorAll('.phase');
+      phaseElements.forEach((el, index) => {
+        const tool = el.querySelector('strong').textContent.split(': ')[1];
+        const directive = el.querySelector('textarea').value;
+        phases.push({
+          phase: index + 1,
+          step: `Fase ${index + 1}`,
+          tool: tool,
+          directive: directive
+        });
+      });
+      return phases;
+    }
+
+    let draggedItem = null;
+    blueprintDisplay.addEventListener('dragstart', e => {
+      draggedItem = e.target;
+      setTimeout(() => e.target.style.opacity = '0.5', 0);
+    });
+    blueprintDisplay.addEventListener('dragend', e => {
+      setTimeout(() => e.target.style.opacity = '', 0);
+      draggedItem = null;
+    });
+    blueprintDisplay.addEventListener('dragover', e => e.preventDefault());
+    blueprintDisplay.addEventListener('drop', e => {
+      e.preventDefault();
+      if (draggedItem) {
+        const target = e.target.closest('.phase');
+        if (target && target !== draggedItem) {
+          const allPhases = [...blueprintDisplay.querySelectorAll('.phase')];
+          const draggedIndex = allPhases.indexOf(draggedItem);
+          const targetIndex = allPhases.indexOf(target);
+          if (draggedIndex < targetIndex) {
+            target.after(draggedItem);
+          } else {
+            target.before(draggedItem);
+          }
+        }
+        renderBlueprint(getBlueprintFromDOM());
+      }
+    });
+
+    addPhaseBtn.addEventListener("click", () => {
+      const newTool = addPhaseToolSel.value;
+      const currentBlueprint = getBlueprintFromDOM();
+      currentBlueprint.push({
+        tool: newTool,
+        directive: `Nuova direttiva per ${newTool}...`
+      });
+      renderBlueprint(currentBlueprint);
+    });
+
+    blueprintDisplay.addEventListener("click", e => {
+      if (e.target.classList.contains("delete-phase-btn")) {
+        const index = parseInt(e.target.dataset.index, 10);
+        let currentBlueprint = getBlueprintFromDOM();
+        currentBlueprint.splice(index, 1);
+        renderBlueprint(currentBlueprint);
+      }
+    });
+
+    blueprintBtn.addEventListener("click", function (e) {
+      e.preventDefault();
+      currentRequest = (reqInput.value || "").trim();
+      if (!currentRequest) { alert("La richiesta non può essere vuota."); return; }
+      setLoading(blueprintBtn, "Progettazione in corso...");
+      
+      // LA CORREZIONE È QUI: scopeSel.value invece di scope.value
+      const payload = { request: currentRequest, mode: modeSel.value, scope: scopeSel.value };
+      
+      fetch(`${BACKEND_URL}/v1/generate-blueprint`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      })
+      .then(res => {
+        if (!res.ok) { throw new Error(`HTTP ${res.status}`); }
+        return res.json();
+      })
+      .then(data => {
+        if (!data || !Array.isArray(data.blueprint)) { throw new Error("Blueprint non valido"); }
+        renderBlueprint(data.blueprint);
+        requestCard.classList.add("hidden");
+        blueprintCard.classList.remove("hidden");
+      })
+      .catch(err => {
+        alert(`Errore nella progettazione del piano: ${err.message}`);
+        console.error(err);
+      })
+      .finally(() => {
+        unsetLoading(blueprintBtn, "Progetta Piano d'Azione");
+      });
+    });
+
+    executeBtn.addEventListener("click", function (e) {
+      e.preventDefault();
+      const finalBlueprint = getBlueprintFromDOM();
+      if (!finalBlueprint.length || !currentRequest) { return; }
+
+      setLoading(executeBtn, "Esecuzione in corso...");
+      blueprintCard.classList.add("hidden");
+      reportCard.classList.remove("hidden");
+      status("Avvio esecuzione del piano...");
+      downloadBtn.classList.add("hidden");
+
+      fetch(`${BACKEND_URL}/v1/execute-report`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request: currentRequest, blueprint: finalBlueprint })
+      })
+      .then(res => {
+        if (!res.ok) { throw new Error(`HTTP ${res.status}`); }
+        return res.json();
+      })
+      .then(data => {
+        currentReportHTML = data.final_report || "<em>Nessun contenuto generato.</em>";
+        reportFrame.srcdoc = currentReportHTML;
+        status("Report generato con successo.");
+        downloadBtn.classList.remove("hidden");
+      })
+      .catch(err => {
+        status(`ERRORE: ${err.message}`);
+        reportFrame.srcdoc = "Esecuzione fallita. Controlla i log del backend.";
+        console.error(err);
+      })
+      .finally(() => {
+        unsetLoading(executeBtn, "Approva ed Esegui Piano");
+      });
+    });
+
+    downloadBtn.addEventListener("click", () => {
+      if (!currentReportHTML) return;
+      const blob = new Blob([currentReportHTML], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Report_GENESIS_${new Date().toISOString().slice(0,10)}.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
